@@ -9,3 +9,7 @@ How long does a factory dashboard take to refresh when one machine is slow to re
 ## [Object-oriented Python through a stock exchange](oop-stock-market-mastery/README.md)
 
 Ten offline lessons, from individual order tickets to price–time matching and portfolio settlement.
+
+## [Python threads at a paper trading desk](python-threading-stock-market/README.md)
+
+Ten offline labs cover thread lifecycle, shared risk limits, queues, cancellation and a multithreaded order dispatcher.
