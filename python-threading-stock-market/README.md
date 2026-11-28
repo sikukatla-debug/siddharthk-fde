@@ -27,6 +27,18 @@ Use Python 3.11 or newer. On Windows, substitute `py -3.11` for `python`. Read t
 | [09 · GIL, I/O, CPUs and asyncio](09_gil_io_vs_cpu_and_async/README.md) | Which model helps a price poll versus a CPU-heavy indicator? |
 | [10 · Real-time paper trading engine](10_capstone_realtime_trading_engine/README.md) | Can every ticket and every reservation be reconciled after shutdown? |
 
+## Async extension labs
+
+Continue here after the ten core threading labs. The first two introduce async syntax; the remaining labs apply it to workers, shared cash and failures.
+
+| Lab | Learning checkpoint |
+|---|---|
+| [11 · Async functions and the event loop](11_async_functions_and_event_loop/README.md) | Trace a coroutine from creation to completion. |
+| [12 · Tasks, gather and partial failures](12_tasks_gather_and_exceptions/README.md) | Keep good quotes when one feed fails. |
+| [13 · Thread and process executors from asyncio](13_thread_and_process_executors/README.md) | Run blocking calls and CPU work outside the loop. |
+| [14 · Async producers, consumers and thread locks](14_async_tick_queue_and_locks/README.md) | Protect cash across two concurrent consumers. |
+| [15 · Python exceptions, timeouts and cancellation](15_python_exception_handling/README.md) | Handle invalid input, timeouts and cancellation. |
+
 ## Choose a primitive
 
 | Need | Use | Check |

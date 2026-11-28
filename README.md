@@ -12,4 +12,4 @@ Ten offline lessons, from individual order tickets to price–time matching and 
 
 ## [Python threads at a paper trading desk](python-threading-stock-market/README.md)
 
-Ten offline labs cover thread lifecycle, shared risk limits, queues, cancellation and a multithreaded order dispatcher.
+Ten core threading labs and five asyncio labs cover worker lifecycles, shared risk limits, queues, executors, partial failures and a paper order dispatcher.
