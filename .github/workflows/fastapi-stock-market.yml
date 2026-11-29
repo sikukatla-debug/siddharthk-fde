@@ -1,0 +1,50 @@
+name: FastAPI stock dashboard
+on:
+  push:
+    paths: ['fastapi-stock-market/**', '.github/workflows/fastapi-stock-market.yml']
+  pull_request:
+    paths: ['fastapi-stock-market/**', '.github/workflows/fastapi-stock-market.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: fastapi-stock-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt playwright
+      - run: python -m unittest -v
+      - name: Check the live browser after an API edit
+        env:
+          QUOTE_EDITOR_TOKEN: ci-fixture-only
+        run: |
+          fastapi dev app.py --host 127.0.0.1 --port 8000 > /tmp/quote-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/openapi.json >/dev/null
+          python - <<'PY'
+          import shutil
+          from playwright.sync_api import sync_playwright, expect
+
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(executable_path=shutil.which("google-chrome"))
+              page = browser.new_page()
+              page.goto("http://127.0.0.1:8000/")
+              row = page.locator("#rows tr").filter(has_text="HAL")
+              expect(row).to_contain_text("4,200.00")
+              reply = page.request.patch("http://127.0.0.1:8000/api/quotes/HAL",
+                                         headers={"Authorization": "Bearer ci-fixture-only"},
+                                         data={"price_paise": 425000})
+              assert reply.status == 200
+              expect(row).to_contain_text("4,250.00", timeout=10000)
+              page.select_option("#venue", "BSE")
+              expect(page.locator("#rows tr")).to_have_count(1)
+              expect(page.locator("#legend")).to_contain_text("BSE (gold): 1")
+              browser.close()
+          PY

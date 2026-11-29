@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper quote desk</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f3f5ee;color:#152f30;font:16px/1.5 "DM Sans",system-ui,sans-serif}
+main{max-width:880px;margin:7vh auto;padding:24px}header,section{background:#fff;padding:24px;border:1px solid #c7d3ca;border-radius:12px;margin-bottom:14px}
+h1{font-size:clamp(2rem,6vw,3.6rem);letter-spacing:-.05em;margin:0}h2{font-size:1.2rem;margin:0 0 12px}
+a{color:#14645b}button,select{padding:7px 12px;font:inherit}table{width:100%;border-collapse:collapse;margin-top:14px}
+td,th{text-align:left;padding:9px 4px;border-bottom:1px solid #dde4df}
+.mix{display:flex;align-items:center;gap:22px}#pie{width:80px;height:80px;border-radius:50%;background:#ddd}
+</style></head><body><main>
+<header><h1>Paper quote desk</h1><p>Fictional equity prices · INR</p><a href="/docs">Edit quotes in the API explorer</a></header>
+<section><h2>Quotes</h2><label>Exchange <select id="venue"><option value="">All</option><option>NSE</option><option>BSE</option></select></label>
+<button id="refresh">Refresh</button><span id="status" role="status"></span>
+<table><thead><tr><th>Symbol</th><th>Exchange</th><th>Price</th></tr></thead><tbody id="rows"></tbody></table></section>
+<section><h2>Visible quotes by exchange</h2><div class="mix"><div id="pie" aria-hidden="true"></div><div id="legend"></div></div></section>
+<script>
+const el = id => document.getElementById(id);
+const money = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR"});
+let latest = 0;
+async function refresh() {
+  const version = ++latest;
+  const params = new URLSearchParams();
+  if (el("venue").value) params.set("exchange", el("venue").value);
+  try {
+    const response = await fetch("/api/quotes?" + params, {cache:"no-store"});
+    if (!response.ok) throw Error("HTTP " + response.status);
+    const quotes = await response.json();
+    if (version !== latest) return;
+    el("rows").replaceChildren();
+    for (const q of quotes) {
+      const row = el("rows").insertRow();
+      for (const value of [q.symbol, q.exchange, money.format(q.price_paise/100)])
+        row.insertCell().textContent = value;
+    }
+    const nse = quotes.filter(q => q.exchange === "NSE").length;
+    const pct = quotes.length ? 100*nse/quotes.length : 0;
+    el("pie").style.background = quotes.length ?
+      `conic-gradient(#196b61 0 ${pct}%, #e1ad54 ${pct}% 100%)` : "#ddd";
+    el("legend").textContent = `NSE (green): ${nse} · BSE (gold): ${quotes.length-nse}`;
+    el("status").textContent = quotes.length ? " Updated " + new Date().toLocaleTimeString() : " No quotes";
+  } catch (error) {
+    if (version === latest) el("status").textContent = " Refresh failed; displayed data may be stale.";
+  }
+}
+el("venue").onchange = refresh;
+el("refresh").onclick = refresh;
+refresh();
+setInterval(refresh, 5000);
+</script></main></body></html>
