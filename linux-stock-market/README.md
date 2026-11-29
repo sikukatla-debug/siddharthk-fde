@@ -285,3 +285,180 @@ cat logs/replay.log
 ### References
 
 [Multipass launch](https://canonical.com/multipass/docs/latest/reference/command-line-interface/launch/) · [Mount](https://canonical.com/multipass/docs/latest/reference/command-line-interface/mount/) · [Privileged mounts on Windows](https://canonical.com/multipass/docs/latest/reference/settings/local-privileged-mounts/) · [WSL architecture](https://learn.microsoft.com/en-us/windows/wsl/compare-versions) · [VirtualBox documentation](https://www.virtualbox.org/wiki/Documentation) · [Ubuntu Server documentation](https://documentation.ubuntu.com/server/)
+
+## 9. Control a job from the terminal
+
+In an **interactive Bash shell** inside Ubuntu, start a harmless practice job:
+
+```bash
+sleep 300 &
+practice_pid=$!
+jobs
+jobs -l
+```
+
+Suppose `jobs -l` shows `[1]+  2841 Running  sleep 300 &`. **1 is the shell job number; 2841 is the process ID (PID).** Substitute the job number shown in your terminal. An interactive shell tracks its own jobs; a pipeline can contain several PIDs.
+
+| Try in the same terminal | What happens |
+|---|---|
+| `fg %1` | Bring job 1 to the foreground. |
+| Press **Ctrl+Z** | Suspend the foreground job. Bash gives you the prompt back. |
+| `jobs -l` | Look for **Stopped** and the job's PID. |
+| `bg %1` | Resume the stopped job in the background. |
+| `fg %1`, then **Ctrl+C** | Bring it forward again and interrupt it. |
+| `jobs` | Check whether any jobs remain. |
+
+Use `%1` with `fg` or `bg`. Use a PID with `kill`, for example `kill -TERM "$practice_pid"` while that practice process is still running. Ctrl+C and Ctrl+Z address the terminal's foreground **process group**.
+
+## 10. Signals: reload, interrupt, pause or terminate
+
+These numbers are common on Ubuntu x86-64. Prefer names in scripts and run `kill -l` to see the local mapping.
+
+| Number | Signal | Purpose and usual behavior |
+|---:|---|---|
+| 1 | SIGHUP | Terminal hangup. Default action is termination. Some services install a handler to reload configuration. |
+| 2 | SIGINT | Interactive interrupt, usually Ctrl+C. Python normally raises `KeyboardInterrupt`; a program can install a different handler. |
+| 9 | SIGKILL | Kernel-enforced termination. The process cannot catch it or run application cleanup. |
+| 15 | SIGTERM | Request termination. This is the default for `kill PID`. A cooperating program can finish work and clean up. |
+| 18 | SIGCONT | Resume a stopped process. |
+| 19 | SIGSTOP | Suspend a process unconditionally. |
+| 20 | SIGTSTP | Terminal stop, usually Ctrl+Z. The process can handle this signal. |
+
+**Which signal for the quote worker?** Use HUP to reread its settings, INT to interrupt it from the keyboard, and TERM for a normal shutdown. Graceful cleanup depends on what the program implements. A signal number alone does not guarantee it.
+
+### Run a Python worker and watch its response
+
+Run the following in Ubuntu Bash. It creates a dedicated practice directory and writes a worker whose only activity is logging a paper ticker. Run one worker at a time in this directory.
+
+```bash
+mkdir -p ~/fde/stockmarket/signal-lab
+cd ~/fde/stockmarket/signal-lab
+printf 'HAL\n' > symbol.txt
+cat > worker.py <<'PY'
+import signal
+import time
+from pathlib import Path
+
+stopping = False
+reload_requested = False
+
+
+def request_stop(signum, frame):
+    global stopping
+    stopping = True
+
+
+def request_reload(signum, frame):
+    global reload_requested
+    reload_requested = True
+
+
+def read_symbol():
+    return Path("symbol.txt").read_text().strip()
+
+
+signal.signal(signal.SIGINT, request_stop)
+signal.signal(signal.SIGTERM, request_stop)
+signal.signal(signal.SIGHUP, request_reload)
+
+symbol = read_symbol()
+print(f"READY {symbol}", flush=True)
+try:
+    while not stopping:
+        if reload_requested:
+            reload_requested = False
+            symbol = read_symbol()
+            print(f"RELOADED {symbol}", flush=True)
+        time.sleep(0.1)
+finally:
+    print(f"CLEANUP {symbol}", flush=True)
+PY
+python3 -u worker.py > application.log 2>&1 &
+worker_pid=$!
+```
+
+1. Run `cat application.log`. Wait until you see **READY HAL** so the signal handlers are installed.
+2. Run `printf 'INFY\n' > symbol.txt`, then `kill -HUP "$worker_pid"`. Read the log again until **RELOADED INFY** appears. The PID stays the same.
+3. Run `kill -TERM "$worker_pid"`, then `wait "$worker_pid"` and `cat application.log`. **CLEANUP INFY** shows that the loop exited through `finally`.
+4. To try INT, run `python3 -u worker.py` in the foreground. After **READY**, press **Ctrl+C** and look for **CLEANUP**.
+5. To see forced termination, start a **fresh practice worker** with `python3 -u worker.py > forced.log 2>&1 &`, immediately save `worker_pid=$!`, and wait for **READY** in `forced.log`. Run `kill -9 "$worker_pid"`, then `wait "$worker_pid"`. Bash normally reports status 137 (128 + 9); `cat forced.log` contains **READY** without **CLEANUP**. Target only the PID you just launched.
+
+## 11. Where input, output and errors go
+
+| Descriptor | Name | Typical use |
+|---:|---|---|
+| 0 | stdin | Input to read |
+| 1 | stdout | Normal results |
+| 2 | stderr | Diagnostics and errors |
+
+```bash
+cd ~/fde/stockmarket/signal-lab
+# Append both streams to the log. Capture stdout first, then point stderr there.
+{ echo "HAL tick accepted"; echo "Feed delayed" >&2; } >> application.log 2>&1
+cat application.log
+# Discard normal output; keep errors visible.
+ls symbol.txt >/dev/null
+# No keyboard input: reading /dev/null immediately returns end-of-file.
+wc -c </dev/null
+```
+
+`>` truncates a file; `>>` appends. Bash applies redirects left to right. In `command >file 2>&1`, both streams go to the file. In `command 2>&1 >file`, stderr keeps the original stdout destination. Writing to `/dev/null` discards data; reading from it returns EOF.
+
+## 12. Automate a quote check with Bash and a trusted .env
+
+A shell script can accept settings, check inputs, call a service and return an exit status. This example uses the loopback quote service from section 6. If you stopped it, run `sudo systemctl start fde-quotes` first.
+
+**Create the settings.** In the signal-lab directory, run `nano .env`, enter the two lines below, then press Ctrl+O, Enter, Ctrl+X. Use these demo values for the lab.
+
+```sh
+QUOTE_URL=http://127.0.0.1:8765/quote.json
+MARKET_SYMBOL=HAL
+```
+
+**Try the variables in Bash:**
+
+```bash
+set -a                       # Automatically export subsequent assignments
+source ./.env                # A space separates the command and the filename
+set +a                       # End automatic export; existing exports remain
+printenv MARKET_SYMBOL
+unset MARKET_SYMBOL QUOTE_URL
+```
+
+Sourcing executes shell code in the current shell. Load only files you control. Keep real secrets out of the repository and restrict a private settings file with `chmod 600 .env`.
+
+**Create the automation:**
+
+```bash
+cd ~/fde/stockmarket/signal-lab
+cat > check-quote.sh <<'BASH'
+#!/usr/bin/env bash
+set -eu
+cd -- "$(dirname -- "$0")"    # Works even when cron starts elsewhere.
+set -a
+source ./.env
+set +a
+: "${QUOTE_URL:?Set QUOTE_URL in .env}"
+: "${MARKET_SYMBOL:?Set MARKET_SYMBOL in .env}"
+
+if curl --fail --silent --show-error --max-time 5 --output /dev/null "$QUOTE_URL"; then
+    printf '%s %s endpoint reachable\n' "$(date -Is)" "$MARKET_SYMBOL"
+else
+    printf '%s %s endpoint check failed\n' "$(date -Is)" "$MARKET_SYMBOL" >&2
+    exit 1
+fi
+BASH
+chmod u+x check-quote.sh
+./check-quote.sh
+echo "$?"                    # 0 means success; the failure branch returns 1
+```
+
+This checks HTTP availability. It does not validate the price or its freshness. To schedule it on the lab VM, use `crontab -e` as your regular user and add the line below. It assumes the Multipass login is `ubuntu` and cron is running. Check with `systemctl is-active cron`.
+
+```cron
+*/5 * * * * /home/ubuntu/fde/stockmarket/signal-lab/check-quote.sh >> /home/ubuntu/fde/stockmarket/signal-lab/check.log 2>&1
+```
+
+Use `crontab -l` to verify the entry and `tail -n 10 ~/fde/stockmarket/signal-lab/check.log` after the next five-minute boundary. Remove that one entry with `crontab -e` when finished.
+
+**Checkpoint:** Suspend and resume a job, reload a running worker without changing its PID, explain why TERM produced a cleanup line, and show where a scheduled check writes its errors.
