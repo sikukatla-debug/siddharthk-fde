@@ -39,6 +39,12 @@ Continue here after the ten core threading labs. The first two introduce async s
 | [14 · Async producers, consumers and thread locks](14_async_tick_queue_and_locks/README.md) | Protect cash across two concurrent consumers. |
 | [15 · Python exceptions, timeouts and cancellation](15_python_exception_handling/README.md) | Handle invalid input, timeouts and cancellation. |
 
+## Applied concurrency labs
+
+- [16 · From an executor future to an awaited quote](16_executor_futures_to_await/README.md)
+- [17 · Concurrency versus parallelism on the same price windows](17_concurrency_and_parallelism/README.md)
+- [18 · File I/O and memory on a tick replay](18_async_file_io_and_memory/README.md)
+
 ## Choose a primitive
 
 | Need | Use | Check |
